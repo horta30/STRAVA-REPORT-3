@@ -1,0 +1,34 @@
+# Copy to config.yaml to customize.
+# Defaults are embedded in the script if config.yaml is missing.
+
+timezone: America/Santiago
+
+classification:
+  # Activities are classified by keywords found in activity name OR description (case-insensitive).
+  # Tip: add tags like [XC] or [DH] to Strava activity titles.
+  xc_keywords:
+    - "[xc]"
+    - " xc "
+    - "xco"
+    - "cross country"
+    - "maraton"
+    - "marathon"
+    - "endurance"
+    - "ruta"
+  dh_keywords:
+    - "[dh]"
+    - " dh "
+    - "downhill"
+    - "bikepark"
+    - "gravity"
+    - "enduro"
+    - "cerro abajo"
+
+streams:
+  # If true, the system will call Strava Streams API to compute total descent (elevation loss) for DH.
+  # Requires scope: activity:read_all.
+  enable_activity_altitude_stream: true
+
+report:
+  # How many top athletes to list per discipline.
+  top_n: 5
