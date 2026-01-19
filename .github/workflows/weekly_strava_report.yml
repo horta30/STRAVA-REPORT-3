@@ -1,0 +1,114 @@
+name: Guardianes Weekly Strava Report
+
+on:
+  workflow_dispatch: {}
+  schedule:
+    # Domingo 22:30 UTC
+    # Chile verano (UTC-3): 19:30
+    # Chile invierno (UTC-4): 18:30
+    - cron: "30 22 * * 0"
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: guardianes-weekly-strava
+  cancel-in-progress: true
+
+jobs:
+  generate-report:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 📥 Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+          fetch-depth: 0
+
+      - name: 🐍 Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: 📦 Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: 🚴 Generate weekly Strava report
+        env:
+          STRAVA_CLUB_ID: ${{ vars.STRAVA_CLUB_ID }}
+          STRAVA_CLIENT_ID: ${{ secrets.STRAVA_CLIENT_ID }}
+          STRAVA_CLIENT_SECRET: ${{ secrets.STRAVA_CLIENT_SECRET }}
+          STRAVA_REFRESH_TOKEN: ${{ secrets.STRAVA_REFRESH_TOKEN }}
+          REPORT_TIMEZONE: "America/Santiago"
+        run: |
+          python scripts/weekly_report.py
+
+      - name: 💾 Commit updated history
+        run: |
+          git config user.name "Guardianes Bot"
+          git config user.email "bot@guardianes.dev"
+
+          git add output/history.json
+
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "No changes to commit."
+            exit 0
+          fi
+
+          git commit -m "📊 Update weekly Strava history [automated]"
+          git push
+        continue-on-error: true
+
+      - name: 📝 Create weekly Issue report
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require("fs");
+
+            const reportPath = "output/weekly_copy_whatsapp.txt";
+            if (!fs.existsSync(reportPath)) {
+              core.setFailed("weekly_copy_whatsapp.txt not found");
+              return;
+            }
+
+            const body = fs.readFileSync(reportPath, "utf8");
+
+            const now = new Date().toISOString().slice(0, 10);
+            const title = `📊 Guardianes Weekly Strava Report – ${now}`;
+
+            await github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title,
+              body
+            });
+
+      - name: 📤 Upload report artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: guardianes-weekly-report-${{ github.run_number }}
+          path: output/
+          retention-days: 90
+
+      - name: 📊 Display report summary
+        run: |
+          echo "::notice::✅ Reporte semanal Guardianes generado correctamente"
+          echo ""
+          echo "================================================================"
+          echo "📱 REPORTE PARA WHATSAPP"
+          echo "================================================================"
+          echo ""
+          if [ -f output/weekly_copy_whatsapp.txt ]; then
+            cat output/weekly_copy_whatsapp.txt
+          else
+            echo "⚠️ Archivo weekly_copy_whatsapp.txt no encontrado"
+          fi
+          echo ""
+          echo "================================================================"
+          echo "📥 Descarga el artifact desde la pestaña Summary del run"
+          echo "================================================================"
